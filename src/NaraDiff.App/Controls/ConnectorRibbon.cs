@@ -61,6 +61,7 @@ public sealed class ConnectorRibbon : FrameworkElement
     private readonly List<(Geometry Shape, ConnectorLink Link)> _shapes = [];
     private ConnectorLink? _hoveredLink;
     private int _hoveredButton = -1;
+    private int? _activeBlockIndex;
 
     public ConnectorRibbon()
     {
@@ -84,6 +85,17 @@ public sealed class ConnectorRibbon : FrameworkElement
     public DiffTextEditor? RightEditor { get; set; }
 
     public IReadOnlyList<ConnectorLink> Links { get; private set; } = [];
+
+    internal int? ActiveBlockIndex
+    {
+        get => _activeBlockIndex;
+        set
+        {
+            if (_activeBlockIndex == value) return;
+            _activeBlockIndex = value;
+            InvalidateVisual();
+        }
+    }
 
     public bool ShowButtons { get; set; } = true;
 
@@ -121,14 +133,14 @@ public sealed class ConnectorRibbon : FrameworkElement
         if (!hasExtraRoom) drawingContext.DrawRectangle(ThemeService.Brush("Border"), null, new Rect(gutterWidth - 1, 0, 1, height));
         if (LeftEditor is null || RightEditor is null || Links.Count == 0) return;
         var curveWidth = gutterWidth;
-        foreach (var link in Links)
+        for (var index = 0; index < Links.Count; index++)
         {
-            var leftTop = ToLocal(LeftEditor, DiffBackgroundRenderer.SnapRowAfterBoundary(LeftEditor.GetLineTop(link.LeftStart)));
-            var leftBottom = ToLocal(LeftEditor, DiffBackgroundRenderer.SnapRowBeforeBoundary(LeftEditor.GetLineBottom(link.LeftStart + Math.Max(0, link.LeftCount) - 1)));
-            if (link.LeftCount == 0) leftBottom = leftTop+1;
-            var rightTop = ToLocal(RightEditor, DiffBackgroundRenderer.SnapRowAfterBoundary(RightEditor.GetLineTop(link.RightStart)));
-            var rightBottom = ToLocal(RightEditor, DiffBackgroundRenderer.SnapRowBeforeBoundary(RightEditor.GetLineBottom(link.RightStart + Math.Max(0, link.RightCount) - 1)));
-            if (link.RightCount == 0) rightBottom = rightTop+1;
+            var link = Links[index];
+            var active = index == ActiveBlockIndex;
+            var thickness = DiffBackgroundRenderer.BlockEdgeThickness(active);
+            var markerHeight = DiffBackgroundRenderer.BoundaryMarkerThickness(active);
+            var (leftTop, leftBottom) = GetEndpoints(LeftEditor, link.LeftStart, link.LeftCount, thickness, markerHeight);
+            var (rightTop, rightBottom) = GetEndpoints(RightEditor, link.RightStart, link.RightCount, thickness, markerHeight);
             var showRibbon = ShowRibbons
                 && IntersectsViewport(Math.Min(leftTop, rightTop), Math.Max(leftBottom, rightBottom), height);
             var ribbon = RibbonGeometry.Build(leftTop, leftBottom, rightTop, rightBottom, curveWidth);
@@ -137,7 +149,7 @@ public sealed class ConnectorRibbon : FrameworkElement
                 var shape = BuildGeometry(ribbon);
                 _shapes.Add((shape, link));
                 var hovered = ReferenceEquals(link, _hoveredLink);
-                var pen = new Pen(link.Stroke, hovered ? 1.6 : 1.0) { LineJoin = PenLineJoin.Round };
+                var pen = new Pen(link.Stroke, hovered && !active ? 1.6 : thickness) { LineJoin = PenLineJoin.Round };
                 pen.Freeze();
                 drawingContext.DrawGeometry(link.Fill, null, shape);
                 drawingContext.DrawGeometry(null, pen, BuildCurveGeometry(ribbon.Top));
@@ -146,6 +158,15 @@ public sealed class ConnectorRibbon : FrameworkElement
             if (link.IsConflict) DrawConflictMarker(drawingContext, link, ribbon.CenterY);
             if (ShowButtons) DrawButtons(drawingContext, link, leftTop, leftBottom, rightTop, rightBottom, curveWidth);
         }
+    }
+
+    private (double Top, double Bottom) GetEndpoints(DiffTextEditor editor, int start, int count, double thickness, double markerHeight)
+    {
+        var top = ToLocal(editor, DiffBackgroundRenderer.SnapRowAfterBoundary(editor.GetLineTop(start), thickness));
+        var bottom = count == 0
+            ? top + markerHeight - thickness
+            : ToLocal(editor, DiffBackgroundRenderer.SnapRowBeforeBoundary(editor.GetLineTop(start + count), thickness));
+        return (top, bottom);
     }
 
     private static bool IntersectsViewport(double firstY, double secondY, double height)

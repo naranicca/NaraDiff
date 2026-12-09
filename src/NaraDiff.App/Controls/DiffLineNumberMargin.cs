@@ -1,5 +1,3 @@
-using System.DirectoryServices.ActiveDirectory;
-using System.Windows;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit.Editing;
 using ICSharpCode.AvalonEdit.Rendering;
@@ -30,30 +28,14 @@ internal sealed class DiffLineNumberMargin(DiffBackgroundRenderer renderer) : Li
                 if (renderer.Decorations.TryGet(lineIndex, out var decoration) && decoration is not null)
                 {
                     var height = Math.Round(topRaw + visualLine.Height, MidpointRounding.AwayFromZero) - top;
-                    drawingContext.DrawRectangle(decoration.Fill, null, new Rect(0, top, width, height));
-                    if (decoration.EdgeStroke is not null)
-                    {
-                        var pen = new Pen(decoration.EdgeStroke, 1.0);
-                        pen.Freeze();
-                        if (decoration.IsBlockStart)
-                            drawingContext.DrawLine(pen, new Point(0, DiffBackgroundRenderer.SnapRowAfterBoundary(topRaw)), new Point(width, DiffBackgroundRenderer.SnapRowAfterBoundary(topRaw)));
-                        if (decoration.IsBlockEnd)
-                            drawingContext.DrawLine(pen, new Point(0, DiffBackgroundRenderer.SnapRowBeforeBoundary(topRaw + visualLine.Height)), new Point(width, DiffBackgroundRenderer.SnapRowBeforeBoundary(topRaw + visualLine.Height)));
-                    }
+                    renderer.DrawBlockLine(drawingContext, decoration, lineIndex, top, height, width);
                 }
-                if (renderer.Decorations.TryGetBoundaryMarker(lineIndex, out var markerBrush) && markerBrush is not null)
-                    DrawBoundaryMarker(drawingContext, markerBrush, top, width);
+                renderer.DrawBoundaryMarker(drawingContext, lineIndex, top, width);
                 lastVisualLine = visualLine;
             }
-            if (DiffBackgroundRenderer.EndBoundaryY(textView, lastVisualLine) is { } endBoundary &&
-                renderer.Decorations.TryGetBoundaryMarker(textView.Document.LineCount, out var endMarkerBrush) && endMarkerBrush is not null)
-                DrawBoundaryMarker(drawingContext, endMarkerBrush, endBoundary, width);
+            if (DiffBackgroundRenderer.EndBoundaryY(textView, lastVisualLine) is { } endBoundary)
+                renderer.DrawBoundaryMarker(drawingContext, textView.Document.LineCount, endBoundary, width);
         }
         base.OnRender(drawingContext);
-    }
-
-    private static void DrawBoundaryMarker(DrawingContext drawingContext, Brush brush, double y, double width)
-    {
-        drawingContext.DrawRectangle(brush, null, new Rect(0, y, width, 2));
     }
 }

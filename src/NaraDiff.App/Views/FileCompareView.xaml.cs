@@ -90,14 +90,19 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
             editor.ViewChanged += Editor_ViewChanged;
             editor.TextArea.TextView.VisualLinesChanged += (_, _) => ScheduleRealign();
             editor.TextChanged += Editor_TextChanged;
-            editor.CaretLineChanged += (_, _) => UpdateFooter();
+            editor.CaretLineChanged += (_, _) => UpdateCaretState();
             // Whoever the user touches last leads the synchronised scrolling, and touching a pane
             // ends any jump that was still being re-applied while word-wrapped lines got measured.
             editor.PreviewMouseWheel += (_, _) => TakeLead(pane);
             editor.PreviewMouseDown += (_, _) => TakeLead(pane);
             editor.PanStarted += (_, _) => TakeLead(pane);
             editor.PreviewKeyDown += (_, _) => TakeLead(pane);
-            editor.GotKeyboardFocus += (_, _) => { _lastFocusedEditor = pane; TakeLead(pane); };
+            editor.GotKeyboardFocus += (_, _) =>
+            {
+                _lastFocusedEditor = pane;
+                TakeLead(pane);
+                UpdateCaretState();
+            };
             editor.AllowDrop = true;
             editor.PreviewDragEnter += (_, e) => SetFileDropEffect(e);
             editor.PreviewDragOver += (_, e) => SetFileDropEffect(e);
@@ -554,7 +559,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
         }
         Connector.SetLinks(links);
         Ruler.SetMarks(marks);
-        UpdateFooter();
+        UpdateCaretState();
         UpdateHeaders();
     }
 
@@ -586,6 +591,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
         RightEditor.Decorations = BuildHexDecorations(rightRows);
         _loading = false;
         Connector.SetLinks([]);
+        UpdateCaretState();
         Ruler.SetMarks([.. rightRows.Select((row, index) => (row, index)).Where(entry => entry.row.HasDifference)
             .Select(entry => new OverviewMark { Start = entry.index, Count = 1, Brush = ThemeService.Palette.ModifyStroke })]);
         StatusText = summary.Identical
@@ -616,6 +622,21 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
     }
 
     // ---------- navigation and hunk commands ----------
+
+    private void UpdateCaretState()
+    {
+        var editor = ActiveEditor;
+        var line = editor.CaretLineIndex;
+        // Look up the caret on its own side: a zero-line boundary has no text line to enter.
+        DiffBlock? block = null;
+        if (!IsBinaryMode)
+            block = editor == LeftEditor ? _diff.BlockAtLeftLine(line) : _diff.BlockAtRightLine(line);
+
+        LeftEditor.ActiveBlockRange = block is null ? null : (block.LeftStart, block.LeftCount);
+        RightEditor.ActiveBlockRange = block is null ? null : (block.RightStart, block.RightCount);
+        Connector.ActiveBlockIndex = block?.Index;
+        UpdateFooter();
+    }
 
     private DiffBlock? CurrentBlock()
     {

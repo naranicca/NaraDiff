@@ -309,6 +309,18 @@ public sealed class DiffTextEditor : TextEditor
         }
     }
 
+    /// <summary>Zero-based range on this side of the active change. A zero count selects its insertion boundary.</summary>
+    internal (int Start, int Count)? ActiveBlockRange
+    {
+        get => _renderer.ActiveBlockRange;
+        set
+        {
+            if (_renderer.ActiveBlockRange == value) return;
+            _renderer.ActiveBlockRange = value;
+            Redraw();
+        }
+    }
+
     public DiffDecorationSet SearchMatches
     {
         get => _renderer.SearchMatches;

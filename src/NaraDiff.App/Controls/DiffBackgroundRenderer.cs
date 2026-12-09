@@ -19,6 +19,8 @@ public sealed class DiffBackgroundRenderer : IBackgroundRenderer
 
     public DiffDecorationSet Decorations { get; set; } = DiffDecorationSet.Empty;
 
+    internal (int Start, int Count)? ActiveBlockRange { get; set; }
+
     public DiffDecorationSet SearchMatches { get; set; } = DiffDecorationSet.Empty;
 
     public Brush? CurrentLineBrush { get; set; }
@@ -47,23 +49,15 @@ public sealed class DiffBackgroundRenderer : IBackgroundRenderer
                 drawingContext.DrawRectangle(CurrentLineBrush, null, new Rect(0, top, width, height));
             if (Decorations.TryGet(lineIndex, out var decoration) && decoration is not null)
             {
-                drawingContext.DrawRectangle(decoration.Fill, null, new Rect(0, top, width, height));
-                if (decoration.EdgeStroke is not null)
-                {
-                    var pen = new Pen(decoration.EdgeStroke, 1.0) { LineJoin = PenLineJoin.Round };
-                    pen.Freeze();
-                    if (decoration.IsBlockStart) drawingContext.DrawLine(pen, new Point(0, SnapRowAfterBoundary(topRaw)), new Point(width, SnapRowAfterBoundary(topRaw)));
-                    if (decoration.IsBlockEnd) drawingContext.DrawLine(pen, new Point(0, SnapRowBeforeBoundary(topRaw + visualLine.Height)), new Point(width, SnapRowBeforeBoundary(topRaw + visualLine.Height)));
-                }
+                DrawBlockLine(drawingContext, decoration, lineIndex, top, height, width);
                 DrawInline(textView, drawingContext, documentLine, decoration);
             }
             if (SearchMatches.TryGet(lineIndex, out var match) && match is not null) DrawInline(textView, drawingContext, documentLine, match);
-            if (Decorations.TryGetBoundaryMarker(lineIndex, out var markerBrush) && markerBrush is not null) DrawBoundaryMarker(drawingContext, markerBrush, top, width);
+            DrawBoundaryMarker(drawingContext, lineIndex, top, width);
             lastVisualLine = visualLine;
         }
-        if (EndBoundaryY(textView, lastVisualLine) is { } endBoundary &&
-            Decorations.TryGetBoundaryMarker(textView.Document.LineCount, out var endMarkerBrush) && endMarkerBrush is not null)
-            DrawBoundaryMarker(drawingContext, endMarkerBrush, endBoundary, width);
+        if (EndBoundaryY(textView, lastVisualLine) is { } endBoundary)
+            DrawBoundaryMarker(drawingContext, textView.Document.LineCount, endBoundary, width);
     }
 
     internal static double? EndBoundaryY(TextView textView, VisualLine? lastVisualLine)
@@ -73,18 +67,33 @@ public sealed class DiffBackgroundRenderer : IBackgroundRenderer
         return Math.Round(lastVisualLine.VisualTop + lastVisualLine.Height - textView.ScrollOffset.Y, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>
-    /// Centre of the device pixel row just after a boudnary (the row a block's top line occupies),
-    /// so a 1px pen centred there lands fully  on that row instead of stradding the boundary.
-    /// </summary>
-    internal static double SnapRowAfterBoundary(double boundary) => Math.Round(boundary, MidpointRounding.AwayFromZero) + 0.5;
+    internal static double BlockEdgeThickness(bool active) => active ? 2 : 1;
 
-    /// <summary>Centre of the device pixel row just before a boundary (a block's bottom line).</summary>
-    internal static double SnapRowBeforeBoundary(double boundary) => Math.Round(boundary, MidpointRounding.AwayFromZero) - 0.5;
+    internal static double BoundaryMarkerThickness(bool active) => active ? 3 : 2;
 
-    private static void DrawBoundaryMarker(DrawingContext drawingContext, Brush brush, double boundaryY, double width)
+    // Centre the ribbon strokes just inside the block, level with the solid edges below.
+    internal static double SnapRowAfterBoundary(double boundary, double thickness = 1) =>
+        Math.Round(boundary, MidpointRounding.AwayFromZero) + thickness / 2;
+
+    internal static double SnapRowBeforeBoundary(double boundary, double thickness = 1) =>
+        Math.Round(boundary, MidpointRounding.AwayFromZero) - thickness / 2;
+
+    internal void DrawBlockLine(DrawingContext drawingContext, LineDecoration decoration, int lineIndex, double top, double height, double width)
     {
-        const double thickness = 2;
+        drawingContext.DrawRectangle(decoration.Fill, null, new Rect(0, top, width, height));
+        if (decoration.EdgeStroke is not { } stroke || !(decoration.IsBlockStart || decoration.IsBlockEnd)) return;
+        var active = ActiveBlockRange is { } range && lineIndex >= range.Start && lineIndex - range.Start < range.Count;
+        var thickness = BlockEdgeThickness(active);
+        if (decoration.IsBlockStart)
+            drawingContext.DrawRectangle(stroke, null, new Rect(0, top, width, thickness));
+        if (decoration.IsBlockEnd)
+            drawingContext.DrawRectangle(stroke, null, new Rect(0, top + height - thickness, width, thickness));
+    }
+
+    internal void DrawBoundaryMarker(DrawingContext drawingContext, int lineIndex, double boundaryY, double width)
+    {
+        if (!Decorations.TryGetBoundaryMarker(lineIndex, out var brush) || brush is null) return;
+        var thickness = BoundaryMarkerThickness(ActiveBlockRange == (lineIndex, 0));
         drawingContext.DrawRectangle(brush, null, new Rect(0, boundaryY, width, thickness));
     }
 
