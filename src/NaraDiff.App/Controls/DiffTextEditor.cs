@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit;
@@ -78,7 +79,35 @@ public sealed class DiffTextEditor : TextEditor
         PreviewStylusMove += OnStylusPanMove;
         PreviewStylusUp += OnStylusPanUp;
         LostStylusCapture += (_, _) => EndStylusPan();
+        ContextMenu = BuildContextMenu();
     }
+
+    /// <summary>
+    /// The menu a right click opens. Each item is bound to the standard editing command, so it does
+    /// what the keyboard shortcut does, and it is greyed out exactly when that shortcut would do nothing.
+    /// </summary>
+    private ContextMenu BuildContextMenu()
+    {
+        var menu = new ContextMenu();
+        menu.Items.Add(EditItem("_Undo", ApplicationCommands.Undo, "Ctrl+Z"));
+        menu.Items.Add(EditItem("_Redo", ApplicationCommands.Redo, "Ctrl+Y"));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(EditItem("Cu_t", ApplicationCommands.Cut, "Ctrl+X"));
+        menu.Items.Add(EditItem("_Copy", ApplicationCommands.Copy, "Ctrl+C"));
+        menu.Items.Add(EditItem("_Paste", ApplicationCommands.Paste, "Ctrl+V"));
+        menu.Items.Add(EditItem("_Delete", EditingCommands.Delete, "Del"));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(EditItem("Select _All", ApplicationCommands.SelectAll, "Ctrl+A"));
+        return menu;
+    }
+
+    private MenuItem EditItem(string header, ICommand command, string gesture) => new()
+    {
+        Header = header,
+        Command = command,
+        CommandTarget = TextArea,
+        InputGestureText = gesture,
+    };
 
     private bool _scrollBarOnLeft;
     private ScrollViewer? _scrollViewer;
