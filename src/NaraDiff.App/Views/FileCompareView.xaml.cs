@@ -42,6 +42,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
     private bool _realignForced;
     private bool _appliedWordWrap;
     private PaneNavigation? _pendingNavigation;
+    private (DiffBlock Block, DiffTextEditor Editor, int CaretOffset)? _navigatedBoundary;
     private readonly PaneFollower _leftFollower = new();
     private readonly PaneFollower _rightFollower = new();
     private readonly Dictionary<DiffTextEditor, Vector> _lastOffsets = [];
@@ -498,6 +499,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
             var result = await comparison;
             if (source.IsCancellationRequested) return;
             _diff = result;
+            _navigatedBoundary = null;
             // Lines map differently now; start the next alignment from where the panes are.
             ForgetAlignment();
             UpdateVisuals();
@@ -627,10 +629,14 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
     {
         var editor = ActiveEditor;
         var line = editor.CaretLineIndex;
-        // Look up the caret on its own side: a zero-line boundary has no text line to enter.
+        if (_navigatedBoundary is { } boundary &&
+            (boundary.Editor != editor || boundary.CaretOffset != editor.CaretOffset))
+            _navigatedBoundary = null;
+
         DiffBlock? block = null;
         if (!IsBinaryMode)
-            block = editor == LeftEditor ? _diff.BlockAtLeftLine(line) : _diff.BlockAtRightLine(line);
+            block = _navigatedBoundary?.Block ??
+                (editor == LeftEditor ? _diff.BlockAtLeftLine(line) : _diff.BlockAtRightLine(line));
 
         LeftEditor.ActiveBlockRange = block is null ? null : (block.LeftStart, block.LeftCount);
         RightEditor.ActiveBlockRange = block is null ? null : (block.RightStart, block.RightCount);
@@ -640,6 +646,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
 
     private DiffBlock? CurrentBlock()
     {
+        if (_navigatedBoundary is { } boundary) return boundary.Block;
         if (_diff.Blocks.Count == 0) return null;
         var active = ActiveEditor;
         var line = active == LeftEditor ? active.CaretLineIndex : (int)Math.Round(_diff.MapRightToLeft(active.CaretLineIndex));
@@ -648,12 +655,20 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
 
     private void Navigate(bool forward)
     {
-        if (_diff.Blocks.Count == 0) return;
+        var blocks = _diff.Blocks;
+        if (blocks.Count == 0) return;
+        if (_navigatedBoundary is { } boundary)
+        {
+            var step = forward ? 1 : -1;
+            GoToBlock(blocks[(boundary.Block.Index + step + blocks.Count) % blocks.Count]);
+            return;
+        }
+
         var active = ActiveEditor;
         var line = active == LeftEditor ? active.CaretLineIndex : (int)Math.Round(_diff.MapRightToLeft(active.CaretLineIndex));
         var block = forward
-            ? _diff.NextBlockAfterLeftLine(line) ?? _diff.Blocks[0]
-            : _diff.PreviousBlockBeforeLeftLine(line) ?? _diff.Blocks[^1];
+            ? _diff.NextBlockAfterLeftLine(line) ?? blocks[0]
+            : _diff.PreviousBlockBeforeLeftLine(line) ?? blocks[^1];
         GoToBlock(block);
     }
 
@@ -676,12 +691,17 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
         BeginProgrammaticScroll();
         LeftEditor.MoveCaretToLine(block.LeftStart);
         RightEditor.MoveCaretToLine(block.RightStart);
+        // A one-sided block has no caret line in the active pane. Keep the navigation target
+        // selected until the user moves the caret away from the boundary.
+        _navigatedBoundary = (leaderIsRight ? block.RightCount : block.LeftCount) == 0
+            ? (block, leader, leader.CaretOffset)
+            : null;
         var navigation = new PaneNavigation(leader,
             leaderIsRight ? block.RightStart : block.LeftStart,
             leaderIsRight ? block.LeftStart : block.RightStart,
             leader.TextArea.TextView.ScrollOffset.X);
         Navigate(navigation);
-        UpdateFooter();
+        UpdateCaretState();
     }
 
     private void Connector_Action(object? sender, ConnectorActionEventArgs e)
@@ -923,6 +943,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
     private void Editor_TextChanged(object? sender, EventArgs e)
     {
         // A remembered jump or alignment refers to the lines as they were.
+        _navigatedBoundary = null;
         ForgetAlignment();
         if (_loading) return;
         UpdateHeaders();
