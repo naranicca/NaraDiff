@@ -12,6 +12,15 @@ namespace NaraDiff.App.Services;
 public sealed record GitRevision(string Revision, string Display)
 {
     public override string ToString() => Display;
+
+    internal static string ShortName(string revision)
+    {
+        foreach (var prefix in new[] { "refs/heads/", "refs/remotes/", "refs/tags/" })
+        {
+            if (revision.StartsWith(prefix, StringComparison.Ordinal)) return revision[prefix.Length..];
+        }
+        return revision.Length is 40 or 64 ? revision[..8] : revision;
+    }
 }
 
 /// <summary>One changed path of the working tree relative to HEAD, as <c>git status</c> reports it.</summary>

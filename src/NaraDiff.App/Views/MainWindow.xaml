@@ -29,6 +29,8 @@
                                ToolTip="Open a Git repository's working-tree changes (Ctrl+G)"/>
           <controls:IconButton Icon="{DynamicResource IconMerge}" Label="3-way merge" Click="NewMerge_Click"
                                ToolTip="Merge two variants against a base file (Ctrl+M)"/>
+          <controls:IconButton Icon="{DynamicResource IconRecent}" Label="Recent" Click="Recent_Click"
+                               ToolTip="Open recent comparisons"/>
           <Border Style="{DynamicResource VerticalSeparator}" Height="20"/>
           <controls:IconButton Icon="{DynamicResource IconOpen}" ToolTip="Open files into a new comparison (Ctrl+O)" Click="Open_Click"/>
           <controls:IconButton Icon="{DynamicResource IconSave}" ToolTip="Save the changed files (Ctrl+S)" Click="Save_Click"/>
@@ -62,22 +64,28 @@
       </Grid.ColumnDefinitions>
       <TabControl x:Name="Tabs" SelectionChanged="Tabs_SelectionChanged"/>
       <ContentControl x:Name="OptionsHost" Grid.Column="1" Visibility="Collapsed"/>
-      <StackPanel x:Name="StartPanel" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <TextBlock Text="What would you like to compare?" FontSize="18" HorizontalAlignment="Center"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,24,0,0">
-          <controls:IconButton Style="{DynamicResource StartTile}" Icon="{DynamicResource IconCompareFiles}"
-                               Label="File comparison" Content="Compare and merge two files"
-                               Click="NewFileCompare_Click" ToolTip="Compare two files (Ctrl+N)"/>
-          <controls:IconButton Style="{DynamicResource StartTile}" Icon="{DynamicResource IconCompareFolders}"
-                               Label="Folder comparison" Content="Compare two folders recursively"
-                               Click="NewFolderCompare_Click" ToolTip="Compare two folders (Ctrl+Shift+N)"/>
-          <controls:IconButton Style="{DynamicResource StartTile}" Icon="{DynamicResource IconVersionControl}"
-                               Label="Version control" Content="Show a Git repository's changes"
-                               Click="NewVersionControl_Click" ToolTip="Open a Git repository's working-tree changes (Ctrl+G)"/>
+      <ScrollViewer x:Name="StartPanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16,24">
+        <StackPanel MaxWidth="672" VerticalAlignment="Center">
+          <TextBlock Text="What would you like to compare?" FontSize="18" HorizontalAlignment="Center"/>
+          <WrapPanel HorizontalAlignment="Center" Margin="0,24,0,0">
+            <controls:IconButton Style="{DynamicResource StartTile}" Icon="{DynamicResource IconCompareFiles}"
+                                 Label="File comparison" Content="Compare and merge two files"
+                                 Click="NewFileCompare_Click" ToolTip="Compare two files (Ctrl+N)"/>
+            <controls:IconButton Style="{DynamicResource StartTile}" Icon="{DynamicResource IconCompareFolders}"
+                                 Label="Folder comparison" Content="Compare two folders recursively"
+                                 Click="NewFolderCompare_Click" ToolTip="Compare two folders (Ctrl+Shift+N)"/>
+            <controls:IconButton Style="{DynamicResource StartTile}" Icon="{DynamicResource IconVersionControl}"
+                                 Label="Version control" Content="Show a Git repository's changes"
+                                 Click="NewVersionControl_Click" ToolTip="Open a Git repository's working-tree changes (Ctrl+G)"/>
+          </WrapPanel>
+          <TextBlock Text="Or drop files or folders here." HorizontalAlignment="Center" Margin="0,16,0,0"
+                     Foreground="{DynamicResource TextSecondary}"/>
+          <StackPanel x:Name="StartHistory" Visibility="Collapsed" Margin="8,24,8,0">
+            <TextBlock Text="Recent comparisons" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <controls:RecentComparisonsList x:Name="StartRecentList"/>
+          </StackPanel>
         </StackPanel>
-        <TextBlock Text="Or drop files or folders here." HorizontalAlignment="Center" Margin="0,24,0,0"
-                   Foreground="{DynamicResource TextSecondary}"/>
-      </StackPanel>
+      </ScrollViewer>
     </Grid>
 
     <Border Grid.Row="2" Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="10,4">

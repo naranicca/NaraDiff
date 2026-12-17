@@ -18,10 +18,12 @@ namespace NaraDiff.App.Views;
 /// </summary>
 public partial class MainWindow : Window
 {
+    private const int StartRecentLimit = 5;
     private readonly ISettingsStore _store;
     private readonly FileLogger _logger;
     private readonly AppSettings _settings;
     private DiffOptionsPanel? _optionsPanel;
+    private TabItem? _recentTab;
 
     public MainWindow(AppSettings settings, ISettingsStore store, FileLogger logger)
     {
@@ -37,6 +39,8 @@ public partial class MainWindow : Window
         if (settings.WindowMaximized) WindowState = WindowState.Maximized;
         VersionText.Text = $"NaraDiff {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0"}";
         OptionSummary.Text = settings.DiffOptions.Describe();
+        StartRecentList.OpenRequested += Recent_OpenRequested;
+        RefreshRecentComparisons();
         Closing += MainWindow_Closing;
         SourceInitialized += (_, _) => WindowChrome.ApplyTheme(this, _settings.Theme);
         ThemeService.Changed += (_, _) => WindowChrome.ApplyTheme(this, _settings.Theme);
@@ -107,13 +111,14 @@ public partial class MainWindow : Window
 
     // ---------- tabs ----------
 
-    private TabItem AddTab(UserControl view, IComparisonView api)
+    private TabItem AddTab(FrameworkElement view, string? tabTitle = null)
     {
+        var api = view as IComparisonView;
         var item = new TabItem { Content = view };
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = api.Title, MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
+        var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = api?.Title ?? tabTitle, MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
         var close = new IconButton
         {
             Icon = TryFindResource("IconClose") as System.Windows.Media.Geometry,
@@ -121,18 +126,21 @@ public partial class MainWindow : Window
             Height = 20,
             MinWidth = 20,
             LayoutTransform = new System.Windows.Media.ScaleTransform(0.5, 0.5),
-            ToolTip = "Close this comparison (Ctrl+W)"
+            ToolTip = "Close this tab (Ctrl+W)"
         };
         close.Click += (_, _) => CloseTab(item);
         Grid.SetColumn(close, 1);
         header.Children.Add(title);
         header.Children.Add(close);
         item.Header = header;
-        api.TitleChanged += (_, _) => title.Text = api.Title;
-        api.StatusChanged += (_, _) =>
+        if (api is not null)
         {
-            if (ReferenceEquals(ActiveView, api)) StatusText.Text = api.StatusText;
-        };
+            api.TitleChanged += (_, _) => title.Text = api.Title;
+            api.StatusChanged += (_, _) =>
+            {
+                if (ReferenceEquals(ActiveView, api)) StatusText.Text = api.StatusText;
+            };
+        }
         Tabs.Items.Add(item);
         Tabs.SelectedItem = item;
         StartPanel.Visibility = Visibility.Collapsed;
@@ -149,15 +157,18 @@ public partial class MainWindow : Window
                 return;
             view.Close();
         }
+        if (ReferenceEquals(item, _recentTab)) _recentTab = null;
         Tabs.Items.Remove(item);
         StartPanel.Visibility = Tabs.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         StatusText.Text = ActiveView?.StatusText ?? string.Empty;
         UpdateCommandState();
     }
 
-    private async Task NewFileCompareAsync(string? left, string? right, string? leftLabel = null, string? rightLabel = null, string? gitRoot = null)
+    private async Task NewFileCompareAsync(string? left, string? right, string? leftLabel = null,
+        string? rightLabel = null, string? gitRoot = null, bool rememberComparison = true)
     {
         var view = new FileCompareView(_settings, _logger);
+        if (rememberComparison) view.ComparisonCompleted += TrackComparison();
         view.FolderComparisonRequested += async (_, pair) => await SwitchToFolderCompareAsync(view, pair.Left, pair.Right);
         if (leftLabel is not null || rightLabel is not null) view.SetPaneLabels(leftLabel, rightLabel);
         if (gitRoot is not null)
@@ -170,7 +181,7 @@ public partial class MainWindow : Window
                     await folder.RefreshGitStatusAsync(root);
             };
         }
-        AddTab(view, view);
+        AddTab(view);
         await view.OpenAsync(left, right);
     }
 
@@ -187,15 +198,15 @@ public partial class MainWindow : Window
     private async Task NewFolderCompareAsync(string? left, string? right)
     {
         var view = new FolderCompareView(_settings, _logger);
-        view.FileComparisonRequested += async (_, pair) => await NewFileCompareAsync(pair.Left, pair.Right, pair.LeftLabel, pair.RightLabel, pair.GitRoot);
-        AddTab(view, view);
+        TrackFolderComparison(view);
+        AddTab(view);
         await view.OpenAsync(left, right);
     }
 
     private async Task NewMergeAsync(string? basePath, string? left, string? right, string? output)
     {
         var view = new MergeView(_settings, _logger);
-        AddTab(view, view);
+        AddTab(view);
         await view.OpenAsync(basePath, left, right, output);
     }
 
@@ -233,12 +244,88 @@ public partial class MainWindow : Window
         await NewVersionControlAsync(dialog.FolderName);
     }
 
-    private async Task NewVersionControlAsync(string? folder)
+    private async Task NewVersionControlAsync(string? folder, string? revision = null)
     {
         var view = new FolderCompareView(_settings, _logger, versionControl: true);
-        view.FileComparisonRequested += async (_, pair) => await NewFileCompareAsync(pair.Left, pair.Right, pair.LeftLabel, pair.RightLabel, pair.GitRoot);
-        AddTab(view, view);
-        await view.OpenAsync(folder, null);
+        TrackFolderComparison(view);
+        AddTab(view);
+        await view.OpenAsync(folder, null, revision);
+    }
+
+    private void TrackFolderComparison(FolderCompareView view)
+    {
+        view.ComparisonCompleted += TrackComparison();
+        view.FileComparisonRequested += async (_, pair) =>
+            await NewFileCompareAsync(pair.Left, pair.Right, pair.LeftLabel, pair.RightLabel, pair.GitRoot, rememberComparison: false);
+    }
+
+    private EventHandler<RecentComparison> TrackComparison()
+    {
+        RecentComparison? lastComparison = null;
+        return (_, comparison) =>
+        {
+            // A tab can recompute its comparison as the user types or changes options.
+            if (comparison == lastComparison) return;
+            lastComparison = comparison;
+            if (_settings.RememberComparison(comparison)) RefreshRecentComparisons();
+        };
+    }
+
+    private void RefreshRecentComparisons()
+    {
+        var comparisons = _settings.RecentComparisons;
+        StartRecentList.SetComparisons(comparisons.Take(StartRecentLimit));
+        StartHistory.Visibility = comparisons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_recentTab?.Content is ScrollViewer { Content: RecentComparisonsList list })
+            list.SetComparisons(comparisons);
+    }
+
+    private void Recent_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recentTab is not null)
+        {
+            Tabs.SelectedItem = _recentTab;
+            return;
+        }
+
+        var list = new RecentComparisonsList { MaxWidth = 900 };
+        list.OpenRequested += Recent_OpenRequested;
+        list.SetComparisons(_settings.RecentComparisons);
+        var scroll = new ScrollViewer
+        {
+            Content = list, Padding = new Thickness(20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        _recentTab = AddTab(scroll, "Recent comparisons");
+    }
+
+    private async void Recent_OpenRequested(object? sender, RecentComparison comparison)
+    {
+        var missingPath = await Task.Run(() =>
+        {
+            bool Exists(string path) => comparison.Kind == RecentComparisonKind.File ? File.Exists(path) : Directory.Exists(path);
+            if (!Exists(comparison.LeftPath)) return comparison.LeftPath;
+            return comparison.RightPath is { } right && !Exists(right) ? right : null;
+        });
+        if (missingPath is not null)
+        {
+            MessageBox.Show(this, $"This comparison path is unavailable:\n\n{missingPath}",
+                "NaraDiff", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        switch (comparison.Kind)
+        {
+            case RecentComparisonKind.File:
+                await NewFileCompareAsync(comparison.LeftPath, comparison.RightPath);
+                break;
+            case RecentComparisonKind.Folder:
+                await NewFolderCompareAsync(comparison.LeftPath, comparison.RightPath);
+                break;
+            case RecentComparisonKind.VersionControl:
+                await NewVersionControlAsync(comparison.LeftPath, comparison.Revision);
+                break;
+        }
     }
 
     private async void NewMerge_Click(object sender, RoutedEventArgs e) => await NewMergeAsync(null, null, null, null);

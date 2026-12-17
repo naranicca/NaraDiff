@@ -369,6 +369,8 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
 
     public event EventHandler? StatusChanged;
 
+    internal event EventHandler<RecentComparison>? ComparisonCompleted;
+
     /// <summary>Raised when the user opens a file pair from the tree.</summary>
     public event EventHandler<FilePairRequest>? FileComparisonRequested;
 
@@ -391,11 +393,11 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
 
     public bool CanApplyChanges => false;
 
-    public async Task OpenAsync(string? leftPath, string? rightPath)
+    public async Task OpenAsync(string? leftPath, string? rightPath, string? revision = null)
     {
         if (!string.IsNullOrWhiteSpace(leftPath)) LeftPathBox.Text = leftPath;
         if (!string.IsNullOrWhiteSpace(rightPath) && !_versionControl) RightPathBox.Text = rightPath;
-        if (ReadyToCompare()) await CompareAsync();
+        if (ReadyToCompare()) await CompareAsync(revision);
     }
 
     public void ApplySettings(AppSettings settings)
@@ -524,7 +526,7 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
         MaxContentCompareBytes = _settings.FolderOptions.MaxContentCompareBytes
     };
 
-    private async Task CompareWorkingTreeAsync(string folder)
+    private async Task CompareWorkingTreeAsync(string folder, string? requestedRevision = null)
     {
         if (_gitBusy) return;
         var previous = _gitComparison;
@@ -553,7 +555,10 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
                 Report($"{SafeName(folder)} is not a Git repository.");
                 return;
             }
-            if (_repository is null || !string.Equals(_repository.Root, repository.Root, StringComparison.OrdinalIgnoreCase)) _revision = "HEAD";
+            if (requestedRevision is not null)
+                _revision = requestedRevision;
+            else if (_repository is null || !string.Equals(_repository.Root, repository.Root, StringComparison.OrdinalIgnoreCase))
+                _revision = "HEAD";
             _repository = repository;
             await LoadRevisionsAsync();
             // Extracting the archive and reading file metadata can take time on a large repository.
@@ -566,11 +571,14 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
             }
             _gitComparison = snapshot;
             await ReadGitStatusAsync(repository);
+            if (_disposed) return;
             _settings.RememberFolder(folder);
             _result = _gitComparison.Result;
             RebuildTree();
             SetFooter($"Git changes: {RevisionLabel()} — working tree. {StatusText}");
             TitleChanged?.Invoke(this, EventArgs.Empty);
+            ComparisonCompleted?.Invoke(this, new RecentComparison(RecentComparisonKind.VersionControl, repository.Root,
+                Revision: revision));
         }
         catch (Exception ex)
         {
@@ -585,7 +593,7 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
         }
     }
 
-    /// <summary>Fills the revision picker, keeping the current choice when it still exists.</summary>
+    /// <summary>Fills the revision picker, including a selected commit outside the recent log.</summary>
     private async Task LoadRevisionsAsync()
     {
         if (_repository is null) return;
@@ -593,13 +601,13 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
         _suppressEvents = true;
         try
         {
-            RevisionBox.ItemsSource = revisions;
             var selected = revisions.FirstOrDefault(revision => revision.Revision == _revision);
             if (selected is null)
             {
-                _revision = "HEAD";
-                selected = revisions[0];
+                selected = new GitRevision(_revision, RevisionLabel());
+                revisions = [.. revisions, selected];
             }
+            RevisionBox.ItemsSource = revisions;
             RevisionBox.SelectedItem = selected;
         }
         finally
@@ -609,14 +617,7 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
     }
 
     /// <summary>A short name for the left revision: a branch or tag name, or an abbreviated hash.</summary>
-    private string RevisionLabel()
-    {
-        foreach (var prefix in new[] { "refs/heads/", "refs/remotes/", "refs/tags/" })
-        {
-            if (_revision.StartsWith(prefix, StringComparison.Ordinal)) return _revision[prefix.Length..];
-        }
-        return _revision.Length == 40 ? _revision[..8] : _revision;
-    }
+    private string RevisionLabel() => GitRevision.ShortName(_revision);
 
     private void SetGitBusy(string? message)
     {
@@ -777,13 +778,13 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
     private void ShowGitError(string summary, Exception ex) =>
         MessageBox.Show(Window.GetWindow(this), $"{summary}\n\n{ex.Message}", "NaraDiff", MessageBoxButton.OK, MessageBoxImage.Error);
 
-    private async Task CompareAsync()
+    private async Task CompareAsync(string? revision = null)
     {
         var left = LeftPathBox.Text.Trim();
         var right = RightPathBox.Text.Trim();
         if (_versionControl)
         {
-            await CompareWorkingTreeAsync(left);
+            await CompareWorkingTreeAsync(left, revision);
             return;
         }
         if (!Directory.Exists(left) || !Directory.Exists(right))
@@ -815,6 +816,7 @@ public partial class FolderCompareView : UserControl, IComparisonView, IDisposab
             _result = result;
             RebuildTree();
             TitleChanged?.Invoke(this, EventArgs.Empty);
+            ComparisonCompleted?.Invoke(this, new RecentComparison(RecentComparisonKind.Folder, result.LeftPath, result.RightPath));
         }
         catch (OperationCanceledException)
         {

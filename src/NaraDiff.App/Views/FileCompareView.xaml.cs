@@ -47,6 +47,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
     private readonly PaneFollower _rightFollower = new();
     private readonly Dictionary<DiffTextEditor, Vector> _lastOffsets = [];
     private bool _loading;
+    private int _openingFiles;
     private bool _disposed;
     private string? _pendingReloadPath;
     private int _matchIndex = -1;
@@ -121,6 +122,8 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
 
     public event EventHandler? StatusChanged;
 
+    internal event EventHandler<RecentComparison>? ComparisonCompleted;
+
     public event EventHandler<(string? Left, string? Right)>? FolderComparisonRequested;
 
     private string? _leftLabel;
@@ -178,8 +181,16 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
     /// <summary>Loads both sides and runs the first comparison.</summary>
     public async Task OpenAsync(string? leftPath, string? rightPath)
     {
-        if (!string.IsNullOrWhiteSpace(leftPath)) await LoadSideAsync(true, leftPath!);
-        if (!string.IsNullOrWhiteSpace(rightPath)) await LoadSideAsync(false, rightPath!);
+        _openingFiles++;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(leftPath)) await LoadSideAsync(true, leftPath);
+            if (!string.IsNullOrWhiteSpace(rightPath)) await LoadSideAsync(false, rightPath);
+        }
+        finally
+        {
+            _openingFiles--;
+        }
         _goToFirstChange = true;
         await CompareAsync();
     }
@@ -433,6 +444,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
         // Saving changes the file on disk, which is what Git compares with the index.
         _ = RefreshGitStageStateAsync();
         TitleChanged?.Invoke(this, EventArgs.Empty);
+        ReportComparisonCompleted();
         return true;
     }
 
@@ -479,6 +491,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
         {
             BusyOverlay.Visibility = Visibility.Collapsed;
             ShowBinaryComparison();
+            ReportComparisonCompleted();
             return;
         }
         var left = LeftEditor.GetLines();
@@ -503,6 +516,7 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
             // Lines map differently now; start the next alignment from where the panes are.
             ForgetAlignment();
             UpdateVisuals();
+            ReportComparisonCompleted();
             // Loads, reloads after an outside change and edits all end here; the file may have become stageable or not.
             _ = RefreshGitStageStateAsync();
             if (_goToFirstChange)
@@ -527,6 +541,13 @@ public partial class FileCompareView : UserControl, IComparisonView, IDisposable
                 _comparison = null;
             }
         }
+    }
+
+    private void ReportComparisonCompleted()
+    {
+        if (_openingFiles == 0 && !_disposed && ComparisonCompleted is { } completed &&
+            LeftEditor.FilePath is { Length: > 0 } left && RightEditor.FilePath is { Length: > 0 } right)
+            completed(this, new RecentComparison(RecentComparisonKind.File, left, right));
     }
 
     private void UpdateVisuals()

@@ -24,6 +24,7 @@ public enum SaveLineEndingMode
 public sealed class AppSettings
 {
     public const int CurrentSchemaVersion = 1;
+    private const int RecentComparisonLimit = 30;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -69,6 +70,8 @@ public sealed class AppSettings
 
     public List<string> RecentFolders { get; set; } = [];
 
+    public List<RecentComparison> RecentComparisons { get; set; } = [];
+
     public double WindowWidth { get; set; } = 1360;
 
     public double WindowHeight { get; set; } = 860;
@@ -78,6 +81,13 @@ public sealed class AppSettings
     public void RememberFile(string path) => Remember(RecentFiles, path);
 
     public void RememberFolder(string path) => Remember(RecentFolders, path);
+
+    public bool RememberComparison(RecentComparison comparison)
+    {
+        if (!comparison.IsUsable || RecentComparisons.FirstOrDefault()?.SameTarget(comparison) == true) return false;
+        RecentComparisons = [comparison, .. RecentComparisons.Where(entry => !entry.SameTarget(comparison)).Take(RecentComparisonLimit - 1)];
+        return true;
+    }
 
     private static void Remember(List<string> list, string path)
     {
@@ -112,6 +122,14 @@ public sealed class AppSettings
         settings.Presets ??= [];
         settings.RecentFiles ??= [];
         settings.RecentFolders ??= [];
+        var comparisons = new List<RecentComparison>();
+        foreach (var comparison in settings.RecentComparisons ?? [])
+        {
+            if (comparison is not { IsUsable: true } || comparisons.Any(comparison.SameTarget)) continue;
+            comparisons.Add(comparison);
+            if (comparisons.Count == RecentComparisonLimit) break;
+        }
+        settings.RecentComparisons = comparisons;
         settings.EditorFontSize = Math.Clamp(settings.EditorFontSize, 8, 48);
         settings.DiffDebounceMilliseconds = Math.Clamp(settings.DiffDebounceMilliseconds, 0, 5000);
         if (string.IsNullOrWhiteSpace(settings.EditorFontFamily)) settings.EditorFontFamily = "Consolas";
