@@ -4,9 +4,9 @@
 
   <!-- Vector icons; every toolbar command draws one of these so the build needs no image assets. -->
   <!-- A single page with a folded corner and a few lines of text. -->
-  <PathGeometry x:Key="IconCompareFiles" Figures="M4,1.5 L9.5,1.5 L13,5 L13,13.5 A1,1 0 0 1 12,14.5 L4,14.5 A1,1 0 0 1 3,13.5 L3,2.5 A1,1 0 0 1 4,1.5 Z M9.5,1.5 L9.5,4 A1,1 0 0 0 10.5,5 L13,5 M5.5,8 L10.5,8 M5.5,10.5 L10.5,10.5 M5.5,13 L8.5,13"/>
+  <PathGeometry x:Key="IconCompareFiles" Figures="M4,1.5 L9.5,1.5 L13,5 L13,13.5 A1,1 0 0 1 12,14.5 L4,14.5 A1,1 0 0 1 3,13.5 L3,2.5 A1,1 0 0 1 4,1.5 Z M9.5,1.5 L9.5,4 A1,1 0 0 0 10.5,5 L13,5 M5.5,8 L10.5,8 M5.5,10.5 L10.5,10.5"/>
   <!-- A single folder: rounded body with a softly sloping tab and the front-flap line. -->
-  <PathGeometry x:Key="IconCompareFolders" Figures="M1.5,4 A1.5,1.5 0 0 1 3,2.5 L5.6,2.5 C6.6,2.5 6.9,4 8,4 L13,4 A1.5,1.5 0 0 1 14.5,5.5 L14.5,12 A1.5,1.5 0 0 1 13,13.5 L3,13.5 A1.5,1.5 0 0 1 1.5,12 Z M1.5,6.2 L14.5,6.2"/>
+  <PathGeometry x:Key="IconCompareFolders" Figures="M1.5,4 A1.5,1.5 0 0 1 3,2.5 L5.6,2.5 C6.6,2.5 6.9,4 8,4 L13,4 A1.5,1.5 0 0 1 14.5,5.5 L14.5,12 A1.5,1.5 0 0 1 13,13.5 L3,13.5 A1.5,1.5 0 0 1 1.5,12 Z"/>
   <PathGeometry x:Key="IconMerge" Figures="M8,6 L12,2 L16,6 M12,2 V12.3 A4,4 0 0 1 10.828,15.172 L4,22 M20,22 L15,17"/>
   <PathGeometry x:Key="IconVersionControl" Figures="M5,4.6 L5,11.4 M11,6.6 C11,8.8 5,7.4 5,9.8 M3.4,3 A1.6,1.6 0 1 0 6.6,3 A1.6,1.6 0 1 0 3.4,3 Z M3.4,13 A1.6,1.6 0 1 0 6.6,13 A1.6,1.6 0 1 0 3.4,13 Z M10.4,5 A1.6,1.6 0 1 0 13.6,5 A1.6,1.6 0 1 0 10.4,5 Z"/>
   <PathGeometry x:Key="IconRecent" Figures="M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M8,4.5 L8,8 L10.5,9.5"/>
@@ -146,39 +146,45 @@
   </Style>
 
   <Style x:Key="StartTile" TargetType="controls:IconButton">
-    <Setter Property="Width" Value="208"/>
-    <Setter Property="Height" Value="168"/>
-    <Setter Property="Margin" Value="8,0"/>
-    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
-    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
+    <Setter Property="MinHeight" Value="132"/>
+    <Setter Property="Background" Value="{DynamicResource StartCard}"/>
+    <Setter Property="Foreground" Value="{DynamicResource StartText}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource StartBorder}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FontFamily" Value="Segoe UI"/>
     <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="AutomationProperties.Name" Value="{Binding Label, RelativeSource={RelativeSource Self}}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:IconButton">
           <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="16">
-            <StackPanel VerticalAlignment="Center">
-              <Path Width="40" Height="40" Stretch="Uniform" HorizontalAlignment="Center" Data="{TemplateBinding Icon}"
-                    Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" StrokeLineJoin="Round"
-                    StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-              <TextBlock Margin="0,16,0,0" HorizontalAlignment="Center" FontSize="14" Text="{TemplateBinding Label}"
-                         Foreground="{TemplateBinding Foreground}"/>
-              <TextBlock Margin="0,6,0,0" MinHeight="32" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
-                         Foreground="{DynamicResource TextSecondary}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="15">
+            <StackPanel>
+              <Border Width="40" Height="40" HorizontalAlignment="Center" CornerRadius="7"
+                      Background="{DynamicResource StartIconBackground}">
+                <Path Width="22" Height="22" Stretch="Uniform" Data="{TemplateBinding Icon}"
+                      Stroke="{DynamicResource StartIcon}" StrokeThickness="1.8" StrokeLineJoin="Round"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+              </Border>
+              <TextBlock Margin="0,9,0,0" FontSize="16" FontWeight="Bold" TextAlignment="Center" TextWrapping="Wrap"
+                         Text="{TemplateBinding Label}" Foreground="{TemplateBinding Foreground}"/>
+              <TextBlock Margin="0,3,0,0" FontSize="13" TextAlignment="Center" TextWrapping="Wrap"
+                         Foreground="{DynamicResource StartSecondaryText}"
                          Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"/>
             </StackPanel>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SurfaceHover}"/>
-              <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+              <Setter TargetName="Surface" Property="Background" Value="{DynamicResource StartHover}"/>
+              <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource StartIcon}"/>
             </Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.75"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource StartIcon}"/>
+              <Setter TargetName="Surface" Property="BorderThickness" Value="2"/>
+              <Setter TargetName="Surface" Property="Padding" Value="14"/>
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

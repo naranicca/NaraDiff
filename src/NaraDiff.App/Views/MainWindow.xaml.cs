@@ -296,6 +296,7 @@ public partial class MainWindow : Window
             Content = list, Padding = new Thickness(20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
+        scroll.SetResourceReference(Control.BackgroundProperty, "StartBackground");
         _recentTab = AddTab(scroll, "Recent comparisons");
     }
 

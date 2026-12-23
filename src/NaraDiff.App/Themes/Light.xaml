@@ -12,6 +12,15 @@
   <SolidColorBrush x:Key="Accent" Color="#FF0A84FF"/>
   <SolidColorBrush x:Key="AccentHover" Color="#FF0077E6"/>
   <SolidColorBrush x:Key="AccentText" Color="#FFFFFFFF"/>
+  <SolidColorBrush x:Key="StartBackground" Color="#FFEEF2F7"/>
+  <SolidColorBrush x:Key="StartCard" Color="#FFFFFFFF"/>
+  <SolidColorBrush x:Key="StartBorder" Color="#FFD2DBE7"/>
+  <SolidColorBrush x:Key="StartDivider" Color="#FFE1E7F0"/>
+  <SolidColorBrush x:Key="StartText" Color="#FF162235"/>
+  <SolidColorBrush x:Key="StartSecondaryText" Color="#FF46566D"/>
+  <SolidColorBrush x:Key="StartIcon" Color="#FF244DA0"/>
+  <SolidColorBrush x:Key="StartIconBackground" Color="#FFE2ECFF"/>
+  <SolidColorBrush x:Key="StartHover" Color="#FFEDF4FF"/>
   <SolidColorBrush x:Key="EditorBackground" Color="#FFFFFFFF"/>
   <SolidColorBrush x:Key="EditorForeground" Color="#FF1C1E21"/>
   <SolidColorBrush x:Key="EditorLineNumber" Color="#FF8A9199"/>
